@@ -6,7 +6,7 @@ main
 *.test
 *.out
 .glide/
-config/secrets/*
+*/config/secrets/*
 go.*
 *-workspace
 *.sh
