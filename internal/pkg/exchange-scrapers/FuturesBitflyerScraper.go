@@ -3,7 +3,10 @@ package scrapers
 import (
 	"fmt"
 	"net/url"
+	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 
 	zap "go.uber.org/zap"
@@ -75,6 +78,7 @@ func (s *BitflyerScraper) ScraperClose(market string, connection interface{}) er
 		if err != nil {
 			return err
 		}
+		s.Logger.Infof("gracefully shutdown bitflyer scraper on market: %s", market)
 		time.Sleep(time.Duration(retryIn) * time.Second)
 		return nil
 	default:
@@ -84,6 +88,16 @@ func (s *BitflyerScraper) ScraperClose(market string, connection interface{}) er
 
 // Scrape starts a websocket scraper for market
 func (s *BitflyerScraper) Scrape(market string) {
+	// this block is for listening to sigterms and interupts
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+	userCancelled := make(chan bool, 1)
+	go func() {
+		sig := <-sigs
+		fmt.Println(sig)
+		userCancelled <- true
+	}()
+
 	for {
 		// immediately invoked function expression for easy clenup with defer
 		func() {
@@ -121,16 +135,23 @@ func (s *BitflyerScraper) Scrape(market string) {
 				}
 			}()
 			for {
-				_, message, err := ws.ReadMessage()
-				if err != nil {
-					s.Logger.Errorf("repeated read error, restarting")
-					return
-				}
-				s.Logger.Debugf("received new message: %s, saving new message", message)
-				_, err = s.Writer.Write(string(message)+"\n", scrapeDataSaveLocationBitflyer+s.Writer.GetWriteFileName("Bitflyer", market))
-				if err != nil {
-					s.Logger.Errorf("could not write to file, err: %s", err)
-					return
+				select {
+				case <-userCancelled:
+					s.Logger.Infof("received interrupt, gracefully shutting down")
+					s.ScraperClose(market, ws)
+					os.Exit(0)
+				default:
+					_, message, err := ws.ReadMessage()
+					if err != nil {
+						s.Logger.Errorf("repeated read error, restarting")
+						return
+					}
+					s.Logger.Debugf("received new message: %s, saving new message", message)
+					_, err = s.Writer.Write(string(message)+"\n", scrapeDataSaveLocationBitflyer+s.Writer.GetWriteFileName("Bitflyer", market))
+					if err != nil {
+						s.Logger.Errorf("could not write to file, err: %s", err)
+						return
+					}
 				}
 			}
 		}()
@@ -155,7 +176,7 @@ func (s *BitflyerScraper) ScrapeMarkets() {
 // usage example
 // func main() {
 // 	wg := sync.WaitGroup{}
-// 	futuresDeribit := scrapers.NewBitflyerFuturesScraper([]string{"BTCJPY27DEC2019", "BTCJPY03JAN2020", "BTCJPY27MAR2020"})
-// 	futuresDeribit.ScrapeMarkets()
+// 	futuresBitflyer := scrapers.NewBitflyerFuturesScraper([]string{"BTCJPY27DEC2019", "BTCJPY03JAN2020", "BTCJPY27MAR2020"})
+// 	futuresBitflyer.ScrapeMarkets()
 // 	wg.Wait()
 // }
