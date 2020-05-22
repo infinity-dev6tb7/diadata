@@ -3,7 +3,7 @@
 // ------------------------------------------------------------------------------------------------
 
 // // Load meta information on rates
-var dateUrl = 'http://localhost:8081/v1/interestrates';
+var dateUrl = 'https://api.diadata.org/v1/interestrates';
 $.holdReady(true);
 var firstPublications = null;
 $.getJSON(dateUrl, function(data) {
@@ -105,7 +105,7 @@ var RateInfo = {
 	name: 'SOFR30',
 	container: 'yourOwnContainer',
     firstPublication: "2018-04-03",
-    url: 'http://localhost:8081/v1/compoundedAvg/SOFR/30/360?dateInit=2018-05-14&dateFinal=' + today,    
+    url: 'https://api.diadata.org/v1/compoundedAvg/SOFR/30/360?dateInit=2018-05-14&dateFinal=' + today,    
 };
 
 // Initial fill
@@ -138,7 +138,7 @@ function updateChart() {
     RateInfo.firstPublication = found.FirstDate.slice(0,10);
     // Increase initial date according to observation period
     dateInit = addDays(RateInfo.firstPublication, lenPeriod).slice(0,10);            
-    RateInfo.url = 'http://localhost:8081/v1/compoundedAvg/' + symbol + '/' + lenPeriod + '/' + dpy + '?dateInit=' + dateInit + '&dateFinal=' + today;
+    RateInfo.url = 'https://api.diadata.org/v1/compoundedAvg/' + symbol + '/' + lenPeriod + '/' + dpy + '?dateInit=' + dateInit + '&dateFinal=' + today;
     
     // Fill the chart with updated information
     getData(RateInfo.url, function(obj) {
