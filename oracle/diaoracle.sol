@@ -1,4 +1,5 @@
 pragma solidity ^0.4.21;
+// compiles with v0.4.25
 
 contract DiaOracle {
 	address owner;
