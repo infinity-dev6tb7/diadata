@@ -234,19 +234,6 @@ func periodicOracleUpdateHelper(topCoins *int, sleepSeconds int, auth *bind.Tran
 	}
 	time.Sleep(time.Duration(sleepSeconds) * time.Second)
 
-	// ddex Rates
-	rawDdex, err := getDefiRatesFromDia("DDEX", "DAI")
-	if err != nil {
-		log.Fatalf("Failed to retrieve ddex data from DIA: %v", err)
-		return err
-	}
-	err = updateDefiRate(rawDdex, auth, contract, conn)
-	if err != nil {
-		log.Fatalf("Failed to update ddex Oracle: %v", err)
-		return err
-	}
-	time.Sleep(time.Duration(sleepSeconds) * time.Second)
-
 	// nuo Rates
 	rawNuo, err := getDefiRatesFromDia("NUO", "DAI")
 	if err != nil {
