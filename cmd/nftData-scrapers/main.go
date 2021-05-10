@@ -50,7 +50,7 @@ func handleData(dataChannel chan *dia.NFT, wg *sync.WaitGroup, rdb *models.RelDB
 			log.Error("error")
 			return
 		}
-		rdb.SetNFTData(*fq)
+		rdb.SetNFT(*fq)
 	}
 
 }
