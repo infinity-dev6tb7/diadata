@@ -19,13 +19,6 @@ import (
 	structs "github.com/fatih/structs"
 )
 
-const (
-	// source       = "Sorare"
-	refreshDelay = time.Hour * 24
-)
-
-type nothing struct{}
-
 type SorareCard struct {
 	PlayerId     *big.Int
 	Season       uint16
@@ -368,7 +361,6 @@ func (scraper *SorareScraper) UpdateNFT() error {
 		}
 		// 3. combine both in order to fill dia.NFT
 		result := structs.Map(out)
-
 		// Set output object
 		sorareNFT := dia.NFT{
 			TokenID:        tok.String(),
@@ -402,7 +394,7 @@ func (scraper *SorareScraper) GetTokenURI(index *big.Int) (string, error) {
 	return contract.TokenURI(&bind.CallOpts{}, index)
 }
 
-// GetTotalSupply returns the total supply of the NFT from on-chain.
+// TokenByIndex returns the token address from on-chain.
 func (scraper *SorareScraper) TokenByIndex(index *big.Int) (*big.Int, error) {
 	contract, err := sorare.NewSorareTokensCaller(scraper.address, scraper.nftscraper.ethConnection)
 	if err != nil {
@@ -488,7 +480,7 @@ func GetCreatorAddress(playerResp []byte) (common.Address, error) {
 	return address, nil
 }
 
-// GetCreatorAddress returns the creation time from Opensea
+// GetCreationTime returns the creation time from Opensea
 func GetCreationTime(playerResp []byte) (time.Time, error) {
 	var resp OpenSeaResponse
 	var t time.Time
