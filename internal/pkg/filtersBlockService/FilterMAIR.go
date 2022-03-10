@@ -13,137 +13,140 @@ import (
 // Outliers are eliminated using interquartile range.
 // see: https://en.wikipedia.org/wiki/Interquartile_range
 type FilterMAIR struct {
-	asset           dia.Asset
-	exchange        string
-	currentTime     time.Time
-	previousPrices  []float64
-	previousVolumes []float64
-	lastTrade       *dia.Trade
-	memory          int
-	value           float64
-	filterName      string
-	modified        bool
+	asset       dia.Asset
+	exchange    string
+	currentTime time.Time
+	prices      []float64
+	volumes     []float64
+	lastTrade   *dia.Trade
+	memory      int
+	value       float64
+	filterName  string
+	modified    bool
 }
 
 //NewFilterMAIR returns a FilterMAIR
 func NewFilterMAIR(asset dia.Asset, exchange string, currentTime time.Time, memory int) *FilterMAIR {
-	s := &FilterMAIR{
-		asset:           asset,
-		exchange:        exchange,
-		previousPrices:  []float64{},
-		previousVolumes: []float64{},
-		currentTime:     currentTime,
-		memory:          memory,
-		filterName:      "MAIR" + strconv.Itoa(memory),
+	filter := &FilterMAIR{
+		asset:       asset,
+		exchange:    exchange,
+		prices:      []float64{},
+		volumes:     []float64{},
+		currentTime: currentTime,
+		memory:      memory,
+		filterName:  "MAIR" + strconv.Itoa(memory),
 	}
-	return s
+	return filter
 }
 
-func (s *FilterMAIR) Compute(trade dia.Trade) {
-	s.compute(trade)
+func (filter *FilterMAIR) Compute(trade dia.Trade) {
+	filter.compute(trade)
 }
 
-func (s *FilterMAIR) compute(trade dia.Trade) {
-	s.modified = true
-	if s.lastTrade != nil {
-		if trade.Time.Before(s.currentTime) {
-			log.Errorln("FilterMAIR: Ignoring Trade out of order ", s.currentTime, trade.Time)
+func (filter *FilterMAIR) compute(trade dia.Trade) {
+	filter.modified = true
+	if filter.lastTrade != nil {
+		if trade.Time.Before(filter.currentTime) {
+			log.Errorln("FilterMAIR: Ignoring Trade out of order ", filter.currentTime, trade.Time)
 			return
 		}
 	}
-	s.fill(trade.Time, trade)
-	s.lastTrade = &trade
+	filter.fill(trade)
+	filter.lastTrade = &trade
 }
 
-func (s *FilterMAIR) fill(t time.Time, trade dia.Trade) {
-	diff := int(t.Sub(s.currentTime).Seconds())
+// fill fills up the 120 seconds slots with trades.
+func (filter *FilterMAIR) fill(trade dia.Trade) {
+	// filter.currentTime is the timestamp of the last filled trade.
+	// It is initialized with begin time of tradesblock upon creation of the filter.
+	diff := int(trade.Time.Sub(filter.currentTime).Seconds())
 	if diff > 1 {
 		for diff > 1 {
-			s.processDataPoint(trade)
+			filter.processDataPoint(trade)
 			diff--
 		}
 	} else {
 		if diff == 0.0 {
-			if len(s.previousPrices) >= 1 {
+			if len(filter.prices) >= 1 {
 				/// Remove latest data point and update with newer
-				s.previousPrices = s.previousPrices[1:]
-				s.previousVolumes = s.previousVolumes[1:]
+				filter.prices = filter.prices[1:]
+				filter.volumes = filter.volumes[1:]
 			}
 		}
-		s.processDataPoint(trade)
+		filter.processDataPoint(trade)
 	}
-	s.currentTime = t
+	filter.currentTime = trade.Time
 }
 
-func (s *FilterMAIR) processDataPoint(trade dia.Trade) {
+func (filter *FilterMAIR) processDataPoint(trade dia.Trade) {
 	/// first remove extra value from buffer if already full
-	if len(s.previousPrices) >= s.memory {
-		s.previousPrices = s.previousPrices[0 : s.memory-1]
-		s.previousVolumes = s.previousVolumes[0 : s.memory-1]
+	if len(filter.prices) >= filter.memory {
+		filter.prices = filter.prices[0 : filter.memory-1]
+		filter.volumes = filter.volumes[0 : filter.memory-1]
 	}
-	s.previousPrices = append([]float64{trade.EstimatedUSDPrice}, s.previousPrices...)
-	s.previousVolumes = append([]float64{trade.Volume}, s.previousVolumes...)
+	filter.prices = append([]float64{trade.EstimatedUSDPrice}, filter.prices...)
+	filter.volumes = append([]float64{trade.Volume}, filter.volumes...)
 }
 
-func (s *FilterMAIR) FinalCompute(t time.Time) float64 {
-	return s.finalCompute(t)
+func (filter *FilterMAIR) FinalCompute(t time.Time) float64 {
+	return filter.finalCompute(t)
 }
 
-func (s *FilterMAIR) finalCompute(t time.Time) float64 {
-	if s.lastTrade == nil {
+func (filter *FilterMAIR) finalCompute(t time.Time) float64 {
+	if filter.lastTrade == nil {
 		return 0.0
 	}
-	if s.asset.Address == "0xdAC17F958D2ee523a2206206994597C13D831ec7" && s.asset.Blockchain == dia.ETHEREUM {
-		log.Info("exchange in finalCompute: ", s.exchange)
-		log.Info("estimatedUSDPrices in finalCompute for USDT: ", s.previousPrices)
-		log.Info("volumes in finalCompute for USDT: ", s.previousVolumes)
+	if filter.asset.Address == "0xdAC17F958D2ee523a2206206994597C13D831ec7" && filter.asset.Blockchain == dia.ETHEREUM {
+		log.Info("MAIR -- exchange in finalCompute: ", filter.exchange)
+		log.Info("MAIR -- estimatedUSDPrices in finalCompute for USDT: ", filter.prices)
+
 	}
 	// Add the last trade again to compensate for the delay since measurement to EOB
 	// adopted behaviour from FilterMA
-	s.processDataPoint(*s.lastTrade)
-	cleanPrices, bounds := removeOutliers(s.previousPrices)
-	mean, err := computeMean(cleanPrices, s.previousVolumes[bounds[0]:bounds[1]])
+	filter.processDataPoint(*filter.lastTrade)
+	cleanPrices, bounds := removeOutliers(filter.prices)
+	mean, err := computeMean(cleanPrices, filter.volumes[bounds[0]:bounds[1]])
 	if err != nil {
 		return 0.0
 	}
-	s.value = mean
-	return s.value
+	filter.value = mean
+	return filter.value
 }
 
-func (s *FilterMAIR) FilterPointForBlock() *dia.FilterPoint {
+func (filter *FilterMAIR) FilterPointForBlock() *dia.FilterPoint {
 	return &dia.FilterPoint{
-		Asset: s.asset,
-		Value: s.value,
-		Name:  s.filterName,
-		Time:  s.currentTime,
+		Asset: filter.asset,
+		Value: filter.value,
+		Name:  filter.filterName,
+		Time:  filter.currentTime,
 	}
 }
 
-func (s *FilterMAIR) filterPointForBlock() *dia.FilterPoint {
-	if s.exchange != "" || s.filterName != dia.FilterKing {
+func (filter *FilterMAIR) filterPointForBlock() *dia.FilterPoint {
+	if filter.exchange != "" || filter.filterName != dia.FilterKing {
 		return nil
 	}
 	return &dia.FilterPoint{
-		Asset: s.asset,
-		Value: s.value,
-		Name:  s.filterName,
-		Time:  s.currentTime,
+		Asset: filter.asset,
+		Value: filter.value,
+		Name:  filter.filterName,
+		Time:  filter.currentTime,
 	}
 }
 
-func (s *FilterMAIR) save(ds models.Datastore) error {
-	if s.modified {
-		s.modified = false
-		err := ds.SetFilter(s.filterName, s.asset, s.exchange, s.value, s.currentTime)
+func (filter *FilterMAIR) save(ds models.Datastore) error {
+	if filter.modified {
+		filter.modified = false
+		err := ds.SetFilter(filter.filterName, filter.asset, filter.exchange, filter.value, filter.currentTime)
 		if err != nil {
 			log.Errorln("FilterMAIR: Error:", err)
 		}
-		// log.Infof("set price for %s: %v", s.asset.Symbol, s.value)
+		// log.Infof("set price for %s: %v", filter.asset.Symbol, filter.value)
 
 		// Additionally, the price across exchanges is saved in influx as a quotation.
 		// This price is used for the estimation of quote tokens' prices in the tradesBlockService.
-		if s.exchange == "" {
-			err = ds.SetAssetPriceUSD(s.asset, s.value, s.currentTime)
+		if filter.exchange == "" {
+			err = ds.SetAssetPriceUSD(filter.asset, filter.value, filter.currentTime)
 			if err != nil {
 				log.Errorln("FilterMAIR: Error:", err)
 			}
