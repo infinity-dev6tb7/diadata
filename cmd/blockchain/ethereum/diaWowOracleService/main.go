@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/diadata-org/diadata/pkg/dia"
 	models "github.com/diadata-org/diadata/pkg/model"
 	"github.com/diadata-org/diadata/pkg/utils"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
@@ -83,15 +82,17 @@ func main() {
 
 func periodicOracleUpdateHelper(sleepSeconds int, oldPrice float64, deviationPermille int, auth *bind.TransactOpts, contract *diaWowOracleService.DIAWowOracle, conn *ethclient.Client) (float64, error) {
 
-	// Get quotation for WOW coin and update Oracle
-	rawWowQ, err := getQuotationFromDia("WOW")
+	// Get asset quotation for WOW coin and update Oracle
+	// WOW
+	rawWowQ, err := getAssetQuotationFromDia("BinanceSmartChain", "0x4DA996C5Fe84755C80e108cf96Fe705174c5e36A")
 	if err != nil {
 		log.Fatalf("Failed to retrieve WOW quotation data from DIA: %v", err)
 		return oldPrice, err
 	}
 	rawWowQ.Name = "WOW"
 
-	rawBnbQ, err := getQuotationFromDia("BNB")
+	// BNB
+	rawBnbQ, err := getAssetQuotationFromDia("BinanceSmartChain", "0x0000000000000000000000000000000000000000")
 	if err != nil {
 		log.Fatalf("Failed to retrieve BNB quotation data from DIA: %v", err)
 		return oldPrice, err
@@ -201,8 +202,8 @@ func updateOracle(
 	return nil
 }
 
-func getQuotationFromDia(symbol string) (*models.Quotation, error) {
-	response, err := http.Get(dia.BaseUrl + "v1/quotation/" + strings.ToUpper(symbol))
+func getAssetQuotationFromDia(blockchain, address string) (*models.Quotation, error) {
+	response, err := http.Get("https://api.diadata.org/v1/assetQuotation/" + blockchain + "/" + address)
 	if err != nil {
 		return nil, err
 	}
