@@ -48,6 +48,7 @@ func main() {
 		"0x0000000000000000000000000000000000000000",//BTC
 		"0x0000000000000000000000000000000000000000",//ETH
 		"0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56",//BUSD
+		"0x0000000000000000000000000000000000000000",//FUSE
 	}
 	blockchains := []string{
 		"BinanceSmartChain",
@@ -55,6 +56,7 @@ func main() {
 		"Bitcoin",
 		"Ethereum",
 		"BinanceSmartChain",
+		"Fuse",
 	}
 	oldPrices := make(map[int]float64)
 
