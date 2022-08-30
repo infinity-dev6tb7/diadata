@@ -42,28 +42,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to parse deviationPermille: %v")
 	}
+	assetsStr := utils.Getenv("ASSETS", "")
+	assetsParsed := strings.Split(assetsStr, ",")
 
-	addresses := []string{
-		"0x0000000000000000000000000000000000000000", //BTC
-		"0x0000000000000000000000000000000000000000", //ETH
-		"0x84cA8bc7997272c7CfB4D0Cd3D55cd942B3c9419", //DIA
-		"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", //USDC
-		"0x0000000000000000000000000000000000000000", //SDN
-		"0x0000000000000000000000000000000000000000", //FTM
-		"0x0000000000000000000000000000000000000000", //KSM
-		"0x0000000000000000000000000000000000000000", //ASTR
-		"0x9E32b13ce7f2E80A01932B42553652E053D6ed8e", //Metis
-	}
-	blockchains := []string{
-		"Bitcoin",
-		"Ethereum",
-		"Ethereum",
-		"Ethereum",
-		"Shiden",
-		"Fantom",
-		"Kusama",
-		"Astar",
-		"Ethereum",
+	addresses := []string{}
+	blockchains := []string{}
+	
+	for _, asset := range assetsParsed {
+		entries := strings.Split(asset, "-")
+		blockchains = append(blockchains, strings.TrimSpace(entries[0]))
+		addresses = append(addresses, strings.TrimSpace(entries[1]))
 	}
 
 	oldPrices := make(map[int]float64)
@@ -118,7 +106,7 @@ func periodicOracleUpdateHelper(oldPrice float64, deviationPermille int, auth *b
 	// Get quotation for token and update Oracle
 	rawQ, err := getAssetQuotationFromDia(blockchain, address)
 	if err != nil {
-		log.Fatalf("Failed to retrieve %s quotation data from DIA: %v", address, err)
+		log.Fatalf("Failed to retrieve %s - %s quotation data from DIA: %v", blockchain, address, err)
 		return oldPrice, err
 	}
 	rawQ.Name = rawQ.Symbol
@@ -214,7 +202,7 @@ func updateOracle(
 }
 
 func getAssetQuotationFromDia(blockchain, address string) (*models.Quotation, error) {
-	response, err := http.Get("https://rest.diadata.org/v1/assetQuotation/" + blockchain + "/" + address)
+	response, err := http.Get("https://api.diadata.org/v1/assetQuotation/" + blockchain + "/" + address)
 	if err != nil {
 		return nil, err
 	}
