@@ -141,8 +141,8 @@ func (s *BifrostScraper) mainLoop() {
 //   - An error if the API request or pool retrieval fails, otherwise `nil`.
 func (s *BifrostScraper) Update() error {
 	// To test the scraper with a specific block
-	// endpoint := fmt.Sprintf("%s/events/stable/swap/0x5d184786631f977395636a98b231358b9a82b63c235c801c170fb7e532cb839b", s.api)
-	endpoint := fmt.Sprintf("%s/events/stable/swap", s.api)
+	endpoint := fmt.Sprintf("%s/events/swap/0x5d184786631f977395636a98b231358b9a82b63c235c801c170fb7e532cb839b", s.api)
+	// endpoint := fmt.Sprintf("%s/events/swap", s.api)
 
 	resp, err := s.fetchWithRetry(endpoint, "application/json", 3)
 	if err != nil {
@@ -161,6 +161,11 @@ func (s *BifrostScraper) Update() error {
 		return err
 	}
 
+	if len(pools) == 0 {
+		s.logger.Warn("No pools found in the database")
+		return nil
+	}
+
 	// Process each pool looking for matching events and processing
 	for _, pool := range pools {
 		if len(pool.Assetvolumes) != 2 {
@@ -170,11 +175,11 @@ func (s *BifrostScraper) Update() error {
 
 		poolEvents := s.filterPoolEvents(pool.Address, events)
 		if len(poolEvents) == 0 {
-			s.logger.WithField("poolAddress", pool.Address).Warn("No matching events for pool")
 			continue
 		}
 
 		for _, event := range poolEvents {
+			s.logger.WithField("poolAddress", pool.Address).Info("Processing event for pool")
 			diaTrade := s.handleTrade(pool, event, time.Now())
 			s.chanTrades <- diaTrade
 		}
