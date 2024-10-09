@@ -1,9 +1,11 @@
 package hydrationhelper
 
 import (
+	"bytes"
 	"fmt"
 
 	gsrpc "github.com/centrifuge/go-substrate-rpc-client/v4"
+	"github.com/centrifuge/go-substrate-rpc-client/v4/scale"
 	"github.com/centrifuge/go-substrate-rpc-client/v4/types"
 	"github.com/sirupsen/logrus"
 )
@@ -29,6 +31,13 @@ func NewSubstrateEventHelper(logger *logrus.Entry, nodeURL string) (*SubstrateEv
 	return &SubstrateEventHelper{API: api, logger: logger}, nil
 }
 
+type Event struct {
+	Name    string
+	EventID types.EventID
+	Phase   *types.Phase
+	Topics  []types.Hash
+}
+
 // DecodeEvents fetches and decodes events for a specific block hash using CustomEventRecords
 func (s *SubstrateEventHelper) DecodeEvents(blockHash types.Hash) (*[]EventSellExecuted, error) {
 	meta, err := s.API.RPC.State.GetMetadataLatest()
@@ -41,21 +50,51 @@ func (s *SubstrateEventHelper) DecodeEvents(blockHash types.Hash) (*[]EventSellE
 		return nil, fmt.Errorf("failed to create storage key for events: %v", err)
 	}
 
-	events := []EventSellExecuted{}
-	ok, err := s.API.RPC.State.GetStorage(key, &events, blockHash)
-	if err != nil || !ok {
+	rawData, err := s.API.RPC.State.GetStorageRaw(key, blockHash)
+	if err != nil {
 		s.logger.Info(err)
 		return nil, fmt.Errorf("failed to get events from block: %v", err)
 	}
 
-	if err != nil || !ok {
-		s.logger.WithError(err).Info("Error:")
-		return nil, fmt.Errorf("failed to get events from block: %v", err)
+	decoder := scale.NewDecoder(bytes.NewReader(*rawData))
+	eventsCount, err := decoder.DecodeUintCompact()
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode events count: %v", err)
 	}
 
-	s.logger.Info("Events: ", events)
+	s.logger.Info("Events count: ", eventsCount.Uint64())
 
-	return &events, nil
+	for i := uint64(0); i < eventsCount.Uint64(); i++ {
+
+		// Event Phase
+		var phase types.Phase
+		if err := decoder.Decode(&phase); err != nil {
+			return nil, fmt.Errorf("failed to decode phase: %v", err)
+		}
+
+		if !phase.IsApplyExtrinsic {
+			continue
+		}
+		s.logger.Info("Phase: ", phase)
+
+		// Event Id\
+		var eventID types.EventID
+		if err := decoder.Decode(&eventID); err != nil {
+			return nil, fmt.Errorf("failed to decode event id: %v", err)
+		}
+
+		s.logger.Info("Event ID: ", string(eventID[:]))
+
+		// Event fields
+		eventFields, err := eventDecoder.Decode(decoder)
+
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode event fields: %v", err)
+		}
+
+	}
+
+	return nil, nil
 }
 
 func (s *SubstrateEventHelper) ListenForSpecificBlock(blockNumber uint64, callback func(*[]EventSellExecuted)) error {
